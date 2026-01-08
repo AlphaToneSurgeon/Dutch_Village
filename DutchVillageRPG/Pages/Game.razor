@@ -1,0 +1,159 @@
+@page "/game"
+@using DutchVillageRPG.Engine
+@implements IDisposable
+
+<PageTitle>Dutch Village RPG</PageTitle>
+
+<div class="game-container">
+    <div class="game-header">
+        <h1>🌷 Dutch Village RPG 🌷</h1>
+        <div class="stats-bar">
+            <div class="stat">
+                <span>❤️ HP: @gameEngine.Player.Health/@gameEngine.Player.MaxHealth</span>
+            </div>
+            <div class="stat">
+                <span>⭐ Niveau: @gameEngine.Player.Stats.Level</span>
+            </div>
+            <div class="stat">
+                <span>💐 Fleurs: @gameEngine.Player.FlowersCollected</span>
+            </div>
+            <div class="stat">
+                <span>🎯 Score: @gameEngine.State.Score</span>
+            </div>
+        </div>
+    </div>
+
+    @if (!gameEngine.State.IsRunning)
+    {
+        <div class="game-over">
+            <h2>Game Over!</h2>
+            <p>Score final: @gameEngine.State.Score</p>
+            <button @onclick="RestartGame" class="btn-restart">Recommencer</button>
+        </div>
+    }
+
+    <div class="game-content">
+        <div class="map-container" tabindex="0" @onkeydown="HandleKeyDown">
+            <div class="map-grid">
+                @for (int y = camera.CameraY; y < camera.CameraY + camera.ViewportHeight && y < gameEngine.CurrentWorld.Height; y++)
+                {
+                    <div class="map-row">
+                        @for (int x = camera.CameraX; x < camera.CameraX + camera.ViewportWidth && x < gameEngine.CurrentWorld.Width; x++)
+                        {
+                            int localX = x;
+                            int localY = y;
+                            var tile = gameEngine.CurrentWorld.GetTile(localX, localY);
+                            var entities = gameEngine.CurrentWorld.GetEntitiesAt(localX, localY);
+                            var isPlayer = entities.Any(e => e is Player);
+                            
+                            <div class="tile @(isPlayer ? "player-tile" : "")">
+                                @if (tile != null)
+                                {
+                                    <span class="tile-bg">@tile.GetSprite()</span>
+                                }
+                                @if (entities.Any())
+                                {
+                                    <span class="entity">@entities.Last().Sprite</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="side-panel">
+            <div class="controls-section">
+                <h3>🎮 Contrôles</h3>
+                <div class="controls-info">
+                    <p><kbd>↑ ↓ ← →</kbd> ou <kbd>WASD</kbd> - Déplacement</p>
+                    <p><kbd>Espace</kbd> ou <kbd>E</kbd> - Interagir</p>
+                    <p><kbd>F</kbd> ou <kbd>R</kbd> - Ramasser</p>
+                </div>
+                
+                @if (!string.IsNullOrEmpty(lastMessage))
+                {
+                    <div class="message-box">@lastMessage</div>
+                }
+            </div>
+
+            <div class="inventory-section">
+                <h3>🎒 Inventaire (@gameEngine.Player.Inventory.Count/@gameEngine.Player.Inventory.Capacity)</h3>
+                <div class="inventory-grid">
+                    @foreach (var item in gameEngine.Player.Inventory.GetItems())
+                    {
+                        <div class="inventory-item" title="@item.Name">
+                            <span>@item.Sprite</span>
+                            <span class="item-name">@item.Name</span>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="info-section">
+                <h3>ℹ️ Informations</h3>
+                <p><strong>Position:</strong> (@gameEngine.Player.X, @gameEngine.Player.Y)</p>
+                <p><strong>XP:</strong> @gameEngine.Player.Stats.Experience</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private GameEngine gameEngine = null!;
+    private CameraController camera = null!;
+    private System.Threading.Timer gameTimer = null!;
+    private string lastMessage = "";
+
+    protected override void OnInitialized()
+    {
+        gameEngine = new GameEngine(150, 150);
+        gameEngine.Initialize();
+        camera = gameEngine.GetCamera();
+        
+        gameTimer = new System.Threading.Timer(async _ =>
+        {
+            gameEngine.Update(0.033f);
+            await InvokeAsync(StateHasChanged);
+        }, null, 0, 33);
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs e)
+    {
+        var action = InputSystem.GetActionFromKey(e.Key);
+        
+        if (action.HasValue)
+        {
+            gameEngine.ProcessInput(action.Value);
+            
+            if (action.Value == InputAction.Action)
+            {
+                lastMessage = "Action !";
+            }
+            else if (action.Value == InputAction.Pickup)
+            {
+                lastMessage = "Ramassage...";
+            }
+            
+            StateHasChanged();
+        }
+    }
+
+    private void RestartGame()
+    {
+        gameEngine = new GameEngine(150, 150);
+        gameEngine.Initialize();
+        camera = gameEngine.GetCamera();
+        lastMessage = "";
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        gameTimer?.Dispose();
+    }
+}
+
+<style>
+    /* Tout votre CSS existant */
+</style>

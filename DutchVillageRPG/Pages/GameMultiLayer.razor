@@ -1,0 +1,218 @@
+@page "/gamemultilayer"
+@using DutchVillageRPG.Engine
+@implements IDisposable
+
+<PageTitle>Dutch Village RPG - Multi Layer</PageTitle>
+
+<div class="game-container">
+    <div class="game-header">
+        <h1>🌷 Dutch Village RPG - Multi Layer 🌷</h1>
+        <div class="stats-bar">
+            <div class="stat">
+                <span>❤️ HP: @gameEngine.Player.Health/@gameEngine.Player.MaxHealth</span>
+            </div>
+            <div class="stat">
+                <span>⭐ Niveau: @gameEngine.Player.Stats.Level</span>
+            </div>
+            <div class="stat">
+                <span>💐 Fleurs: @gameEngine.Player.FlowersCollected</span>
+            </div>
+            <div class="stat">
+                <span>🎯 Score: @gameEngine.State.Score</span>
+            </div>
+        </div>
+    </div>
+
+    @if (!gameEngine.State.IsRunning)
+    {
+        <div class="game-over">
+            <h2>Game Over!</h2>
+            <p>Score final: @gameEngine.State.Score</p>
+            <button @onclick="RestartGame" class="btn-restart">Recommencer</button>
+        </div>
+    }
+
+    <div class="game-content">
+        <div class="map-container" tabindex="0" @onkeydown="HandleKeyDown">
+            <div class="map-grid">
+                @for (int y = camera.CameraY; y < camera.CameraY + camera.ViewportHeight && y < gameEngine.CurrentWorld.Height; y++)
+                {
+                    <div class="map-row">
+                        @for (int x = camera.CameraX; x < camera.CameraX + camera.ViewportWidth && x < gameEngine.CurrentWorld.Width; x++)
+                        {
+                            int localX = x;  // ✅ Capture pour le scope Razor
+                            int localY = y;  // ✅ Capture pour le scope Razor
+                            var entities = gameEngine.CurrentWorld.GetEntitiesAt(localX, localY);
+                            var isPlayer = entities.Any(e => e is Player);
+                            
+                            <div class="tile @(isPlayer ? "player-tile" : "")">
+                                @* Layer 1 : Terrain *@
+                                @{
+                                    var terrainTile = gameEngine.CurrentWorld.TerrainLayer.GetTile(localX, localY);
+                                    if (terrainTile != null)
+                                    {
+                                        <span class="layer terrain-layer">@terrainTile.GetSprite()</span>
+                                    }
+                                }
+                                
+                                @* Layer 2 : Structures *@
+                                @{
+                                    var structureTile = gameEngine.CurrentWorld.StructureLayer.GetTile(localX, localY);
+                                    if (structureTile != null)
+                                    {
+                                        <span class="layer structure-layer">@structureTile.GetSprite()</span>
+                                    }
+                                }
+                                
+                                @* Layer 3 : Objets *@
+                                @{
+                                    var objectTile = gameEngine.CurrentWorld.ObjectLayer.GetTile(localX, localY);
+                                    if (objectTile != null)
+                                    {
+                                        <span class="layer object-layer">@objectTile.GetSprite()</span>
+                                    }
+                                }
+                                
+                                @* Entités (joueur, monstres, etc.) *@
+                                @if (entities.Any())
+                                {
+                                    <span class="entity">@entities.Last().Sprite</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="side-panel">
+            <div class="controls-section">
+                <h3>🎮 Contrôles</h3>
+                <div class="controls-info">
+                    <p><kbd>↑ ↓ ← →</kbd> ou <kbd>WASD</kbd> - Déplacement</p>
+                    <p><kbd>Espace</kbd> ou <kbd>E</kbd> - Interagir</p>
+                    <p><kbd>F</kbd> ou <kbd>R</kbd> - Ramasser</p>
+                </div>
+                
+                @if (!string.IsNullOrEmpty(lastMessage))
+                {
+                    <div class="message-box">@lastMessage</div>
+                }
+            </div>
+
+            <div class="inventory-section">
+                <h3>🎒 Inventaire (@gameEngine.Player.Inventory.Count/@gameEngine.Player.Inventory.Capacity)</h3>
+                <div class="inventory-grid">
+                    @foreach (var item in gameEngine.Player.Inventory.GetItems())
+                    {
+                        <div class="inventory-item" title="@item.Name">
+                            <span>@item.Sprite</span>
+                            <span class="item-name">@item.Name</span>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="legend-section">
+                <h3>📖 Légende</h3>
+                <div class="legend-items">
+                    <div class="legend-item"><span>👧</span> Héroïne</div>
+                    <div class="legend-item"><span>🌷🌹🌼💐</span> Fleurs</div>
+                    <div class="legend-item"><span>🐺🥷👻</span> Monstres</div>
+                    <div class="legend-item"><span>💎</span> Trésors</div>
+                    <div class="legend-item"><span>🧑</span> PNJ</div>
+                </div>
+            </div>
+
+            <div class="info-section">
+                <h3>ℹ️ Informations</h3>
+                <p><strong>Position:</strong> (@gameEngine.Player.X, @gameEngine.Player.Y)</p>
+                <p><strong>XP:</strong> @gameEngine.Player.Stats.Experience</p>
+                <p><strong>Facing:</strong> @gameEngine.Player.Facing</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private GameEngine gameEngine = null!;
+    private CameraController camera = null!;
+    private System.Threading.Timer gameTimer = null!;
+    private string lastMessage = "";
+
+    protected override void OnInitialized()
+    {
+        gameEngine = new GameEngine(150, 150);
+        gameEngine.Initialize();
+        camera = gameEngine.GetCamera();
+        
+        gameTimer = new System.Threading.Timer(async _ =>
+        {
+            gameEngine.Update(0.033f);
+            await InvokeAsync(StateHasChanged);
+        }, null, 0, 33);
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs e)
+    {
+        var action = InputSystem.GetActionFromKey(e.Key);
+        
+        if (action.HasValue)
+        {
+            gameEngine.ProcessInput(action.Value);
+            
+            if (action.Value == InputAction.Action)
+            {
+                lastMessage = "Action effectuée !";
+            }
+            else if (action.Value == InputAction.Pickup)
+            {
+                lastMessage = "Tentative de ramassage...";
+            }
+            
+            StateHasChanged();
+        }
+    }
+
+    private void RestartGame()
+    {
+        gameEngine = new GameEngine(150, 150);
+        gameEngine.Initialize();
+        camera = gameEngine.GetCamera();
+        lastMessage = "";
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        gameTimer?.Dispose();
+    }
+}
+
+<style>
+    /* Copiez tout le CSS de Game.razor ici */
+    /* + ajoutez ces styles pour les layers */
+    
+    .layer {
+        position: absolute;
+        z-index: 1;
+    }
+    
+    .terrain-layer {
+        z-index: 1;
+    }
+    
+    .structure-layer {
+        z-index: 2;
+    }
+    
+    .object-layer {
+        z-index: 3;
+    }
+    
+    .entity {
+        position: absolute;
+        z-index: 4;
+        animation: bounce 0.5s ease-in-out infinite;
+    }
+</style>
