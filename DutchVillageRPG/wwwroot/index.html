@@ -1,32 +1,53 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="fr">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DutchVillageRPG</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Dutch Village RPG</title>
     <base href="/" />
-    <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="css/app.css" />
-    <link rel="icon" type="image/png" href="favicon.png" />
+    <link href="css/app.css" rel="stylesheet" />
     <link href="DutchVillageRPG.styles.css" rel="stylesheet" />
 </head>
-
 <body>
     <div id="app">
-        <svg class="loading-progress">
-            <circle r="40%" cx="50%" cy="50%" />
-            <circle r="40%" cx="50%" cy="50%" />
-        </svg>
-        <div class="loading-progress-text"></div>
+        <div style="text-align: center; padding: 50px;">
+            <h1>🌷 Dutch Village RPG 🌷</h1>
+            <p>Chargement en cours...</p>
+        </div>
     </div>
 
     <div id="blazor-error-ui">
-        An unhandled error has occurred.
-        <a href="." class="reload">Reload</a>
-        <span class="dismiss">🗙</span>
+        Une erreur inattendue s'est produite.
+        <a href="" class="reload">Recharger</a>
+        <a class="dismiss">🗙</a>
     </div>
+
+    <!-- ✅ AJOUTER ce script AVANT blazor.webassembly.js -->
+    <script>
+        // Empêcher le scroll de la page lors de l'utilisation des flèches
+        window.preventScrollOnKeydown = function() {
+            // Empêcher le scroll par défaut pour les touches de direction
+            const preventScrollKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Space'];
+            
+            window.addEventListener('keydown', function(e) {
+                if (preventScrollKeys.includes(e.key)) {
+                    e.preventDefault();
+                }
+            }, false);
+
+            // Empêcher le scroll quand le focus est sur le container de la map
+            document.addEventListener('keydown', function(e) {
+                const mapContainer = document.querySelector('.map-container');
+                if (mapContainer && document.activeElement === mapContainer) {
+                    if (preventScrollKeys.includes(e.key)) {
+                        e.preventDefault();
+                        return false;
+                    }
+                }
+            });
+        };
+    </script>
+
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
-
 </html>

@@ -4,9 +4,35 @@
         <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
     <NotFound>
-        <PageTitle>Not found</PageTitle>
+        <PageTitle>Page non trouvée</PageTitle>
         <LayoutView Layout="@typeof(MainLayout)">
-            <p role="alert">Sorry, there's nothing at this address.</p>
+            <div class="not-found">
+                <h1>404</h1>
+                <p>Désolé, cette page n'existe pas.</p>
+                <a href="/">Retour à l'accueil</a>
+            </div>
         </LayoutView>
     </NotFound>
 </Router>
+
+<style>
+    .not-found {
+        text-align: center;
+        padding: 50px;
+    }
+
+    .not-found h1 {
+        font-size: 5em;
+        color: #764ba2;
+    }
+
+    .not-found a {
+        color: #667eea;
+        font-weight: bold;
+        text-decoration: none;
+    }
+
+    .not-found a:hover {
+        text-decoration: underline;
+    }
+</style>

@@ -48,36 +48,6 @@
         State.IsRunning = true;
     }
 
-    public void Update(float deltaTime)
-    {
-        if (!State.IsRunning) return;
-
-        State.ElapsedTime += deltaTime;
-        State.Score = Player.FlowersCollected * 100 + Player.Stats.Level * 50;
-
-        foreach (var entity in CurrentWorld.Entities.ToList())
-        {
-            entity.Update(deltaTime);
-            
-            var colliding = collisionSystem.GetCollidingEntities(entity, CurrentWorld);
-            foreach (var other in colliding)
-            {
-                collisionSystem.ResolveCollision(entity, other);
-            }
-        }
-
-        CurrentWorld.Entities.RemoveAll(e => 
-            (e is Character c && !c.IsAlive()) ||
-            (e is Flower f && f.IsCollected)
-        );
-
-        camera.FollowPlayer();
-
-        if (!Player.IsAlive())
-        {
-            State.IsRunning = false;
-        }
-    }
 
     // ✅ ANCIENNE VERSION - Avec Direction
     public void ProcessInput(Direction direction)
@@ -155,4 +125,37 @@
 
     // ✅ CETTE MÉTHODE DOIT ÊTRE PUBLIQUE !
     public CameraController GetCamera() => camera;
-}}
+
+    public void Update(float deltaTime)
+    {
+        if (!State.IsRunning) return;
+
+        State.ElapsedTime += deltaTime;
+        State.Score = Player.FlowersCollected * 100 + Player.Stats.Level * 50;
+
+        foreach (var entity in CurrentWorld.Entities.ToList())
+        {
+            entity.Update(deltaTime);
+            
+            var colliding = collisionSystem.GetCollidingEntities(entity, CurrentWorld);
+            foreach (var other in colliding)
+            {
+                collisionSystem.ResolveCollision(entity, other);
+            }
+        }
+
+        // ✅ MODIFIER : Retirer aussi les fleurs collectées
+        CurrentWorld.Entities.RemoveAll(e => 
+            (e is Character c && !c.IsAlive()) ||
+            (e is Flower f && f.IsCollected)
+        );
+
+        camera.FollowPlayer();
+
+        if (!Player.IsAlive())
+        {
+            State.IsRunning = false;
+        }
+    }
+    }
+}   

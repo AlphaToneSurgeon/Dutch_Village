@@ -1,6 +1,6 @@
 ﻿<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="">DutchVillageRPG</a>
+        <a class="navbar-brand" href="">🌷 Dutch Village RPG</a>
         <button title="Navigation menu" class="navbar-toggler" @onclick="ToggleNavMenu">
             <span class="navbar-toggler-icon"></span>
         </button>
@@ -8,21 +8,26 @@
 </div>
 
 <div class="@NavMenuCssClass nav-scrollable" @onclick="ToggleNavMenu">
-    <nav class="nav flex-column">
+    <nav class="flex-column">
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
+                <span class="icon">🏠</span> Accueil
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="counter">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Counter
+            <NavLink class="nav-link" href="game">
+                <span class="icon">🎮</span> Jouer (Simple)
             </NavLink>
         </div>
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="weather">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Weather
+            <NavLink class="nav-link" href="gamemultilayer">
+                <span class="icon">🗺️</span> Multi-Layer
             </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <a class="nav-link" href="https://github.com/AlphaToneSurgeon/Dutch_Village/tree/dev" target="_blank">
+                <span class="icon">📂</span> GitHub
+            </a>
         </div>
     </nav>
 </div>
@@ -37,3 +42,99 @@
         collapseNavMenu = !collapseNavMenu;
     }
 }
+<style>
+
+
+    /* Changer le gradient de fond */
+    .sidebar {
+        background: linear-gradient(180deg, #11998e 0%, #38ef7d 100%); /* Vert */
+        /* ou */
+        background: linear-gradient(180deg, #eb3349 0%, #f45c43 100%); /* Rouge */
+        /* ou */
+        background: linear-gradient(180deg, #2193b0 0%, #6dd5ed 100%); /* Bleu */
+    }
+    .navbar-toggler {
+        background-color: rgba(255, 255, 255, 0.1);
+        border: none;
+    }
+
+    .top-row {
+        height: 3.5rem;
+        background-color: rgba(0,0,0,0.4);
+    }
+
+    .navbar-brand {
+        font-size: 1.4rem;
+        font-weight: bold;
+        color: white !important;
+    }
+
+    .icon {
+        width: 2rem;
+        font-size: 1.3rem;
+        display: inline-block;
+        margin-right: 0.5rem;
+    }
+
+    .nav-item {
+        font-size: 1rem;
+        padding-bottom: 0.5rem;
+    }
+
+    .nav-item:first-of-type {
+        padding-top: 1rem;
+    }
+
+    .nav-item:last-of-type {
+        padding-bottom: 1rem;
+    }
+
+    .nav-link {
+        border-radius: 4px;
+        height: 3rem;
+        display: flex;
+        align-items: center;
+        line-height: 3rem;
+        color: white;
+        text-decoration: none;
+        padding-left: 1rem;
+        transition: all 0.3s;
+    }
+
+    .nav-link.active {
+        background-color: rgba(255,255,255,0.37);
+        color: white;
+        font-weight: bold;
+    }
+
+    .nav-link:hover {
+        background-color: rgba(255,255,255,0.1);
+        color: white;
+    }
+
+    .nav-scrollable {
+        display: none;
+    }
+
+    @@media (max-width: 640px) {
+        .navbar-toggler {
+            display: block;
+        }
+
+        .collapse {
+            display: none;
+        }
+    }
+
+    @@media (min-width: 641px) {
+        .navbar-toggler {
+            display: none;
+        }
+
+        .nav-scrollable {
+            display: block !important;
+            height: calc(100vh - 3.5rem);
+            overflow-y: auto;
+        }
+    }
+</style>
