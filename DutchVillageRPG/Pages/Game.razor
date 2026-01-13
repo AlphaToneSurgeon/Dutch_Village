@@ -1,6 +1,8 @@
 @page "/game"
 @using DutchVillageRPG.Engine
+@using DutchVillageRPG.Pages.Components
 @implements IDisposable
+@inject IJSRuntime JSRuntime
 
 <PageTitle>Dutch Village RPG</PageTitle>
 
@@ -23,13 +25,24 @@
         </div>
     </div>
 
-    @if (!gameEngine.State.IsRunning)
+    @if (!gameEngine.State.IsRunning && !gameEngine.IsInCombat)
     {
         <div class="game-over">
             <h2>Game Over!</h2>
             <p>Score final: @gameEngine.State.Score</p>
+            <p>Fleurs collectées: @gameEngine.Player.FlowersCollected</p>
+            <p>Niveau atteint: @gameEngine.Player.Stats.Level</p>
             <button @onclick="RestartGame" class="btn-restart">Recommencer</button>
         </div>
+    }
+
+    @if (gameEngine.IsInCombat && gameEngine.CurrentCombat != null)
+    {
+        <CombatView 
+            Combat="gameEngine.CurrentCombat"
+            OnCombatEnd="HandleCombatEnd"
+            OnAttackSelected="HandlePlayerAttack"
+            OnFlee="HandleFlee" />
     }
 
     <div class="game-content">
@@ -40,7 +53,7 @@
                     <div class="map-row">
                         @for (int x = camera.CameraX; x < camera.CameraX + camera.ViewportWidth && x < gameEngine.CurrentWorld.Width; x++)
                         {
-                            int localX = x;  // ✅ Variables locales
+                            int localX = x;
                             int localY = y;
                             var tile = gameEngine.CurrentWorld.GetTile(localX, localY);
                             var entities = gameEngine.CurrentWorld.GetEntitiesAt(localX, localY);
@@ -75,6 +88,24 @@
                 {
                     <div class="message-box">@lastMessage</div>
                 }
+
+                <div class="control-buttons-grid">
+                    <div class="btn-row">
+                        <button class="btn-empty"></button>
+                        <button @onclick="() => MovePlayer(Direction.North)" class="btn-control">⬆️</button>
+                        <button class="btn-empty"></button>
+                    </div>
+                    <div class="btn-row">
+                        <button @onclick="() => MovePlayer(Direction.West)" class="btn-control">⬅️</button>
+                        <button @onclick="PickupAction" class="btn-action">📦 Ramasser</button>
+                        <button @onclick="() => MovePlayer(Direction.East)" class="btn-control">➡️</button>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn-empty"></button>
+                        <button @onclick="() => MovePlayer(Direction.South)" class="btn-control">⬇️</button>
+                        <button class="btn-empty"></button>
+                    </div>
+                </div>
             </div>
 
             <div class="inventory-section">
@@ -87,14 +118,40 @@
                             <span class="item-name">@item.Name</span>
                         </div>
                     }
+                    
+                    @if (gameEngine.Player.Inventory.Count == 0)
+                    {
+                        <div class="inventory-empty">
+                            <p>Inventaire vide</p>
+                            <p>Ramassez des fleurs !</p>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="legend-section">
+                <h3>📖 Légende</h3>
+                <div class="legend-items">
+                    <div class="legend-item"><span>👧</span> Héroïne</div>
+                    <div class="legend-item"><span>🌷🌹🌼💐</span> Fleurs</div>
+                    <div class="legend-item"><span>🐺🥷👻</span> Monstres</div>
+                    <div class="legend-item"><span>💎</span> Trésors</div>
+                    <div class="legend-item"><span>🧑</span> PNJ</div>
+                    <div class="legend-item"><span>🟩</span> Herbe</div>
+                    <div class="legend-item"><span>🟦</span> Eau</div>
+                    <div class="legend-item"><span>🏠</span> Bâtiment</div>
+                    <div class="legend-item"><span>🌲</span> Arbre</div>
                 </div>
             </div>
 
             <div class="info-section">
                 <h3>ℹ️ Informations</h3>
                 <p><strong>Position:</strong> (@gameEngine.Player.X, @gameEngine.Player.Y)</p>
-                <p><strong>XP:</strong> @gameEngine.Player.Stats.Experience</p>
+                <p><strong>XP:</strong> @gameEngine.Player.Stats.Experience / @(gameEngine.Player.Stats.Level * 100)</p>
+                <p><strong>Attaque:</strong> @gameEngine.Player.Stats.AttackPower</p>
+                <p><strong>Défense:</strong> @gameEngine.Player.Stats.Defense</p>
                 <p><strong>Direction:</strong> @gameEngine.Player.Facing</p>
+                <p><strong>Temps:</strong> @((int)gameEngine.State.ElapsedTime)s</p>
             </div>
         </div>
     </div>
@@ -105,7 +162,6 @@
     private CameraController camera = null!;
     private System.Threading.Timer gameTimer = null!;
     private string lastMessage = "";
-    private ElementReference mapContainerRef;  // ✅ AJOUTER
 
     protected override void OnInitialized()
     {
@@ -120,7 +176,6 @@
         }, null, 0, 33);
     }
 
-    // ✅ AJOUTER : Empêcher le scroll de la page
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -131,13 +186,21 @@
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
+        // Ne pas gérer les inputs pendant le combat
+        if (gameEngine.IsInCombat) return;
+
         var action = InputSystem.GetActionFromKey(e.Key);
         
         if (action.HasValue)
         {
             gameEngine.ProcessInput(action.Value);
             
-            if (action.Value == InputAction.Pickup)
+            if (action.Value == InputAction.Action)
+            {
+                lastMessage = "Action effectuée !";
+                ClearMessageAfterDelay();
+            }
+            else if (action.Value == InputAction.Pickup)
             {
                 lastMessage = $"Ramassage à ({gameEngine.Player.X}, {gameEngine.Player.Y})";
                 ClearMessageAfterDelay();
@@ -145,6 +208,22 @@
             
             StateHasChanged();
         }
+    }
+
+    private void MovePlayer(Direction direction)
+    {
+        if (gameEngine.IsInCombat) return;
+        gameEngine.ProcessInput(direction);
+        StateHasChanged();
+    }
+
+    private void PickupAction()
+    {
+        if (gameEngine.IsInCombat) return;
+        gameEngine.ProcessInput(InputAction.Pickup);
+        lastMessage = "Tentative de ramassage...";
+        ClearMessageAfterDelay();
+        StateHasChanged();
     }
 
     private void ClearMessageAfterDelay()
@@ -165,13 +244,70 @@
         StateHasChanged();
     }
 
+    // ===== GESTION DU COMBAT =====
+
+    private async Task HandlePlayerAttack(Attack attack)
+    {
+        if (gameEngine.CurrentCombat == null) return;
+
+        gameEngine.CurrentCombat.PlayerAttack(attack);
+        StateHasChanged();
+
+        // Attendre un peu avant le tour ennemi
+        if (gameEngine.CurrentCombat.State == CombatState.EnemyTurn)
+        {
+            await Task.Delay(1500);
+            gameEngine.CurrentCombat.EnemyTurn();
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleFlee()
+    {
+        if (gameEngine.CurrentCombat == null) return;
+
+        gameEngine.CurrentCombat.Flee();
+        StateHasChanged();
+
+        if (gameEngine.CurrentCombat.State == CombatState.Fled)
+        {
+            await Task.Delay(1500);
+            HandleCombatEnd();
+        }
+        else if (gameEngine.CurrentCombat.State == CombatState.EnemyTurn)
+        {
+            await Task.Delay(1500);
+            gameEngine.CurrentCombat.EnemyTurn();
+            StateHasChanged();
+        }
+    }
+
+    private void HandleCombatEnd()
+    {
+        if (gameEngine.CurrentCombat == null) return;
+
+        bool victory = gameEngine.CurrentCombat.State == CombatState.Victory ||
+                       gameEngine.CurrentCombat.State == CombatState.Fled;
+
+        bool wasDefeat = gameEngine.CurrentCombat.State == CombatState.Defeat;
+
+        gameEngine.EndCombat(victory);
+
+        if (wasDefeat)
+        {
+            gameEngine.State.IsRunning = false;
+        }
+
+        StateHasChanged();
+    }
+
     public void Dispose()
     {
         gameTimer?.Dispose();
     }
 }
 
-    <style>
+<style>
     /* ✅ EMPÊCHER le scroll global de la page */
     html, body {
         overflow: hidden !important;
@@ -190,16 +326,16 @@
         background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
         display: flex;
         flex-direction: column;
-        overflow: hidden;  /* ✅ Empêcher le scroll */
+        overflow: hidden;
     }
 
     .game-header {
         background: white;
         padding: 15px 20px;
         box-shadow: 0 2px 6px rgba(0,0,0,0.1);
-        z-index: 100;  /* ✅ Au-dessus du jeu */
+        z-index: 100;
         position: relative;
-        flex-shrink: 0;  /* ✅ Ne pas rétrécir */
+        flex-shrink: 0;
     }
 
     .game-header h1 {
@@ -231,8 +367,8 @@
         gap: 20px;
         padding: 20px;
         flex: 1;
-        overflow: hidden;  /* ✅ Empêcher le débordement */
-        min-height: 0;  /* ✅ Important pour le flex */
+        overflow: hidden;
+        min-height: 0;
     }
 
     .map-container {
@@ -240,17 +376,17 @@
         padding: 20px;
         border-radius: 10px;
         box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-        overflow: auto;  /* ✅ Scroll UNIQUEMENT dans cette zone */
+        overflow: auto;
         position: relative;
-        z-index: 1;  /* ✅ En dessous de la navigation */
+        z-index: 1;
     }
 
-    /* ✅ Empêcher le focus de faire défiler la page */
     .map-container:focus {
         outline: 2px solid #667eea;
         outline-offset: -2px;
     }
 
+    /* ✅ Structure de la grille */
     .map-grid {
         display: inline-block;
         border: 3px solid #34495e;
@@ -300,7 +436,7 @@
         display: flex;
         flex-direction: column;
         gap: 15px;
-        overflow-y: auto;  /* ✅ Scroll uniquement dans le panneau */
+        overflow-y: auto;
         max-height: 100%;
     }
 
@@ -309,6 +445,7 @@
         padding: 15px;
         border-radius: 10px;
         box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        flex-shrink: 0;
     }
 
     .side-panel h3 {
@@ -316,13 +453,14 @@
         color: #764ba2;
         border-bottom: 2px solid #764ba2;
         padding-bottom: 10px;
+        font-size: 1.1em;
     }
 
     .controls-info {
         background: #f8f9fa;
         padding: 15px;
         border-radius: 8px;
-        margin-top: 10px;
+        margin-bottom: 10px;
     }
 
     .controls-info p {
@@ -349,6 +487,7 @@
         margin-top: 10px;
         text-align: center;
         animation: fadeIn 0.3s;
+        font-weight: bold;
     }
 
     @@keyframes fadeIn {
@@ -356,10 +495,78 @@
         to { opacity: 1; }
     }
 
+    /* Boutons de contrôle */
+    .control-buttons-grid {
+        margin-top: 15px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .btn-row {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+    }
+
+    .btn-control {
+        width: 50px;
+        height: 50px;
+        font-size: 24px;
+        border: none;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all 0.3s;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    }
+
+    .btn-control:hover {
+        transform: scale(1.1);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    }
+
+    .btn-control:active {
+        transform: scale(0.95);
+    }
+
+    .btn-action {
+        width: 110px;
+        height: 50px;
+        font-size: 14px;
+        font-weight: bold;
+        border: none;
+        background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%);
+        color: white;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all 0.3s;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    }
+
+    .btn-action:hover {
+        transform: scale(1.05);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    }
+
+    .btn-action:active {
+        transform: scale(0.95);
+    }
+
+    .btn-empty {
+        width: 50px;
+        height: 50px;
+        background: transparent;
+        border: none;
+        cursor: default;
+    }
+
     .inventory-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
         gap: 8px;
+        min-height: 100px;
     }
 
     .inventory-item {
@@ -386,6 +593,17 @@
         font-size: 9px !important;
         color: #666;
         margin-top: 5px;
+    }
+
+    .inventory-empty {
+        grid-column: 1 / -1;
+        text-align: center;
+        color: #999;
+        padding: 20px;
+    }
+
+    .inventory-empty p {
+        margin: 5px 0;
     }
 
     .legend-items {
@@ -421,13 +639,19 @@
         border-radius: 15px;
         text-align: center;
         box-shadow: 0 8px 16px rgba(0,0,0,0.3);
-        z-index: 1000;  /* ✅ Au-dessus de tout */
+        z-index: 1000;
     }
 
     .game-over h2 {
         color: #e74c3c;
         font-size: 2.5em;
         margin: 0 0 20px 0;
+    }
+
+    .game-over p {
+        font-size: 1.2em;
+        margin: 10px 0;
+        color: #555;
     }
 
     .btn-restart {
@@ -447,9 +671,32 @@
         box-shadow: 0 4px 8px rgba(0,0,0,0.2);
     }
 
+    .btn-restart:active {
+        transform: scale(0.95);
+    }
+
     @@media (max-width: 1200px) {
         .game-content {
             grid-template-columns: 1fr;
+        }
+
+        .side-panel {
+            max-height: 400px;
+        }
+    }
+
+    @@media (max-width: 768px) {
+        .game-header h1 {
+            font-size: 1.5em;
+        }
+
+        .stat {
+            font-size: 0.85em;
+            padding: 6px 12px;
+        }
+
+        .control-buttons-grid {
+            transform: scale(0.9);
         }
     }
 </style>
