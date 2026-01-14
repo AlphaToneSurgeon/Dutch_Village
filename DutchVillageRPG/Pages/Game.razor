@@ -3,6 +3,7 @@
 @using DutchVillageRPG.Pages.Components
 @implements IDisposable
 @inject IJSRuntime JSRuntime
+@inject HttpClient Http
 
 <PageTitle>Dutch Village RPG</PageTitle>
 
@@ -55,15 +56,38 @@
                         {
                             int localX = x;
                             int localY = y;
-                            var tile = gameEngine.CurrentWorld.GetTile(localX, localY);
                             var entities = gameEngine.CurrentWorld.GetEntitiesAt(localX, localY);
                             var isPlayer = entities.Any(e => e is Player);
                             
                             <div class="tile @(isPlayer ? "player-tile" : "")">
-                                @if (tile != null)
-                                {
-                                    <span class="tile-bg">@tile.GetSprite()</span>
+                                @* Layer 1 : Terrain *@
+                                @{
+                                    var terrainTile = gameEngine.CurrentWorld.TerrainLayer.GetTile(localX, localY);
+                                    if (terrainTile != null)
+                                    {
+                                        <span class="layer terrain-layer">@terrainTile.GetSprite()</span>
+                                    }
                                 }
+                                
+                                @* Layer 2 : Structures *@
+                                @{
+                                    var structureTile = gameEngine.CurrentWorld.StructureLayer.GetTile(localX, localY);
+                                    if (structureTile != null)
+                                    {
+                                        <span class="layer structure-layer">@structureTile.GetSprite()</span>
+                                    }
+                                }
+                                
+                                @* Layer 3 : Objets *@
+                                @{
+                                    var objectTile = gameEngine.CurrentWorld.ObjectLayer.GetTile(localX, localY);
+                                    if (objectTile != null)
+                                    {
+                                        <span class="layer object-layer">@objectTile.GetSprite()</span>
+                                    }
+                                }
+                                
+                                @* Layer 4 : Entités *@
                                 @if (entities.Any())
                                 {
                                     <span class="entity">@entities.Last().Sprite</span>
@@ -106,6 +130,12 @@
                         <button class="btn-empty"></button>
                     </div>
                 </div>
+            </div>
+
+            <div class="map-selector">
+                <h3>🗺️ Changer de carte</h3>
+                <button @onclick="() => LoadMap(null)">Procédurale</button>
+                <button @onclick='() => LoadMap("village_start")'>Village</button>
             </div>
 
             <div class="inventory-section">
@@ -163,9 +193,35 @@
     private System.Threading.Timer gameTimer = null!;
     private string lastMessage = "";
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        gameEngine = new GameEngine(150, 150);
+        await LoadMap("village_start");
+    }
+
+    private async Task LoadMap(string? mapName)
+    {
+        gameTimer?.Dispose();
+
+        if (mapName != null)
+        {
+            var mapLoader = new MapLoader(Http);
+            var mapData = await mapLoader.LoadMapAsync(mapName);
+
+            if (mapData != null)
+            {
+                var customWorld = mapLoader.CreateWorldFromMap(mapData);
+                gameEngine = new GameEngine(customWorld, mapData.PlayerStart.X, mapData.PlayerStart.Y);
+            }
+            else
+            {
+                InitializeProceduralGame();
+            }
+        }
+        else
+        {
+            InitializeProceduralGame();
+        }
+
         gameEngine.Initialize();
         camera = gameEngine.GetCamera();
         
@@ -174,6 +230,13 @@
             gameEngine.Update(0.033f);
             await InvokeAsync(StateHasChanged);
         }, null, 0, 33);
+
+        StateHasChanged();
+    }
+
+    private void InitializeProceduralGame()
+    {
+        gameEngine = new GameEngine(150, 150);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -186,26 +249,16 @@
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-        // Ne pas gérer les inputs pendant le combat
         if (gameEngine.IsInCombat) return;
-
         var action = InputSystem.GetActionFromKey(e.Key);
-        
         if (action.HasValue)
         {
             gameEngine.ProcessInput(action.Value);
-            
-            if (action.Value == InputAction.Action)
-            {
-                lastMessage = "Action effectuée !";
-                ClearMessageAfterDelay();
-            }
-            else if (action.Value == InputAction.Pickup)
+            if (action.Value == InputAction.Pickup)
             {
                 lastMessage = $"Ramassage à ({gameEngine.Player.X}, {gameEngine.Player.Y})";
                 ClearMessageAfterDelay();
             }
-            
             StateHasChanged();
         }
     }
@@ -235,25 +288,17 @@
         });
     }
 
-    private void RestartGame()
+    private async Task RestartGame()
     {
-        gameEngine = new GameEngine(150, 150);
-        gameEngine.Initialize();
-        camera = gameEngine.GetCamera();
+        await LoadMap("village_start");
         lastMessage = "";
-        StateHasChanged();
     }
-
-    // ===== GESTION DU COMBAT =====
 
     private async Task HandlePlayerAttack(Attack attack)
     {
         if (gameEngine.CurrentCombat == null) return;
-
         gameEngine.CurrentCombat.PlayerAttack(attack);
         StateHasChanged();
-
-        // Attendre un peu avant le tour ennemi
         if (gameEngine.CurrentCombat.State == CombatState.EnemyTurn)
         {
             await Task.Delay(1500);
@@ -265,10 +310,8 @@
     private async Task HandleFlee()
     {
         if (gameEngine.CurrentCombat == null) return;
-
         gameEngine.CurrentCombat.Flee();
         StateHasChanged();
-
         if (gameEngine.CurrentCombat.State == CombatState.Fled)
         {
             await Task.Delay(1500);
@@ -285,19 +328,14 @@
     private void HandleCombatEnd()
     {
         if (gameEngine.CurrentCombat == null) return;
-
         bool victory = gameEngine.CurrentCombat.State == CombatState.Victory ||
                        gameEngine.CurrentCombat.State == CombatState.Fled;
-
         bool wasDefeat = gameEngine.CurrentCombat.State == CombatState.Defeat;
-
         gameEngine.EndCombat(victory);
-
         if (wasDefeat)
         {
             gameEngine.State.IsRunning = false;
         }
-
         StateHasChanged();
     }
 
@@ -308,7 +346,6 @@
 }
 
 <style>
-    /* ✅ EMPÊCHER le scroll global de la page */
     html, body {
         overflow: hidden !important;
         height: 100vh;
@@ -386,7 +423,6 @@
         outline-offset: -2px;
     }
 
-    /* ✅ Structure de la grille */
     .map-grid {
         display: inline-block;
         border: 3px solid #34495e;
@@ -411,14 +447,32 @@
         flex-shrink: 0;
     }
 
-    .tile-bg {
+    .layer {
         position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .terrain-layer {
         z-index: 1;
+    }
+
+    .structure-layer {
+        z-index: 2;
+    }
+
+    .object-layer {
+        z-index: 3;
     }
 
     .entity {
         position: absolute;
-        z-index: 2;
+        z-index: 4;
         animation: bounce 0.5s ease-in-out infinite;
     }
 
@@ -454,6 +508,22 @@
         border-bottom: 2px solid #764ba2;
         padding-bottom: 10px;
         font-size: 1.1em;
+    }
+
+    .map-selector button {
+        margin: 5px;
+        padding: 10px 15px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+
+    .map-selector button:hover {
+        transform: scale(1.05);
+        box-shadow: 0 4px 8px rgba(102, 126, 234, 0.3);
     }
 
     .controls-info {
@@ -495,7 +565,6 @@
         to { opacity: 1; }
     }
 
-    /* Boutons de contrôle */
     .control-buttons-grid {
         margin-top: 15px;
         display: flex;
@@ -679,7 +748,6 @@
         .game-content {
             grid-template-columns: 1fr;
         }
-
         .side-panel {
             max-height: 400px;
         }
@@ -689,12 +757,10 @@
         .game-header h1 {
             font-size: 1.5em;
         }
-
         .stat {
             font-size: 0.85em;
             padding: 6px 12px;
         }
-
         .control-buttons-grid {
             transform: scale(0.9);
         }

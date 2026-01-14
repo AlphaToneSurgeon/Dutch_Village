@@ -1,0 +1,309 @@
+@page "/mapeditor"
+@using System.Text.Json
+
+<PageTitle>Éditeur de cartes</PageTitle>
+
+<div class="editor-container">
+    <h1>🗺️ Éditeur de cartes</h1>
+    
+    <div class="editor-controls">
+        <div>
+            <label>Nom : <input type="text" @bind="mapName" /></label>
+            <label>Largeur : <input type="number" @bind="mapWidth" min="10" max="100" /></label>
+            <label>Hauteur : <input type="number" @bind="mapHeight" min="10" max="100" /></label>
+            <button @onclick="CreateNewMap">Nouvelle carte</button>
+        </div>
+        
+        <div class="tile-selector">
+            <h3>Outil actuel : @currentTool</h3>
+            <button @onclick='() => currentTool = "Grass"'>🟩 Herbe</button>
+            <button @onclick='() => currentTool = "Water"'>🟦 Eau</button>
+            <button @onclick='() => currentTool = "Path"'>⬜ Chemin</button>
+            <button @onclick='() => currentTool = "Tree"'>🌲 Arbre</button>
+            <button @onclick='() => currentTool = "Building"'>🏠 Bâtiment</button>
+            <button @onclick='() => currentTool = "Flower"'>🌸 Fleur</button>
+            <button @onclick='() => currentTool = "Eraser"'>🧹 Effacer</button>
+        </div>
+    </div>
+
+    <div class="editor-grid">
+        @for (int y = 0; y < mapHeight; y++)
+        {
+            <div class="editor-row">
+                @for (int x = 0; x < mapWidth; x++)
+                {
+                    int localX = x;
+                    int localY = y;
+                    <div class="editor-tile" @onclick="() => PlaceTile(localX, localY)">
+                        @GetTileEmoji(localX, localY)
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="export-section">
+        <button @onclick="ExportToJson">💾 Exporter en JSON</button>
+        <textarea @bind="jsonOutput" rows="15" cols="80" readonly></textarea>
+        <p class="instruction">Copiez ce JSON dans <code>wwwroot/maps/@(mapName).json</code></p>
+    </div>
+</div>
+
+@code {
+    private string mapName = "ma_carte";
+    private int mapWidth = 20;
+    private int mapHeight = 15;
+    private string currentTool = "Grass";
+    private string[,] terrainMap = new string[20, 15];
+    private string[,] structureMap = new string[20, 15];
+    private string[,] objectMap = new string[20, 15];
+    private string jsonOutput = "";
+
+    protected override void OnInitialized()
+    {
+        CreateNewMap();
+    }
+
+    private void CreateNewMap()
+    {
+        terrainMap = new string[mapWidth, mapHeight];
+        structureMap = new string[mapWidth, mapHeight];
+        objectMap = new string[mapWidth, mapHeight];
+
+        for (int x = 0; x < mapWidth; x++)
+        {
+            for (int y = 0; y < mapHeight; y++)
+            {
+                terrainMap[x, y] = "G";
+                structureMap[x, y] = ".";
+                objectMap[x, y] = ".";
+            }
+        }
+    }
+
+    private void PlaceTile(int x, int y)
+    {
+        switch (currentTool)
+        {
+            case "Grass":
+                terrainMap[x, y] = "G";
+                structureMap[x, y] = ".";
+                objectMap[x, y] = ".";
+                break;
+            case "Water":
+                terrainMap[x, y] = "W";
+                structureMap[x, y] = ".";
+                objectMap[x, y] = ".";
+                break;
+            case "Path":
+                terrainMap[x, y] = "P";
+                structureMap[x, y] = ".";
+                objectMap[x, y] = ".";
+                break;
+            case "Tree":
+                structureMap[x, y] = "T";
+                objectMap[x, y] = ".";
+                break;
+            case "Building":
+                structureMap[x, y] = "B";
+                objectMap[x, y] = ".";
+                break;
+            case "Flower":
+                objectMap[x, y] = "F";
+                break;
+            case "Eraser":
+                terrainMap[x, y] = "G";
+                structureMap[x, y] = ".";
+                objectMap[x, y] = ".";
+                break;
+        }
+    }
+
+    private string GetTileEmoji(int x, int y)
+    {
+        if (objectMap[x, y] == "F") return "🌸";
+        if (structureMap[x, y] == "T") return "🌲";
+        if (structureMap[x, y] == "B") return "🏠";
+        
+        return terrainMap[x, y] switch
+        {
+            "G" => "🟩",
+            "W" => "🟦",
+            "P" => "⬜",
+            _ => "⬛"
+        };
+    }
+
+    private void ExportToJson()
+    {
+        var terrain = new List<string>();
+        var structures = new List<string>();
+        var objects = new List<string>();
+
+        for (int y = 0; y < mapHeight; y++)
+        {
+            string terrainRow = "";
+            string structureRow = "";
+            string objectRow = "";
+
+            for (int x = 0; x < mapWidth; x++)
+            {
+                terrainRow += terrainMap[x, y];
+                structureRow += structureMap[x, y];
+                objectRow += objectMap[x, y];
+            }
+
+            terrain.Add(terrainRow);
+            structures.Add(structureRow);
+            objects.Add(objectRow);
+        }
+
+        var mapObject = new
+        {
+            name = mapName,
+            width = mapWidth,
+            height = mapHeight,
+            terrain = terrain,
+            structures = structures,
+            objects = objects,
+            entities = new object[] { },
+            playerStart = new { x = mapWidth / 2, y = mapHeight / 2 }
+        };
+
+        jsonOutput = JsonSerializer.Serialize(mapObject, new JsonSerializerOptions
+        {
+            WriteIndented = true
+        });
+    }
+}
+
+<style>
+    .editor-container {
+        padding: 20px;
+        background: #f5f5f5;
+        min-height: 100vh;
+    }
+
+    .editor-controls {
+        background: white;
+        padding: 20px;
+        border-radius: 10px;
+        margin-bottom: 20px;
+    }
+
+    .editor-controls label {
+        margin-right: 15px;
+    }
+
+    .editor-controls input[type="text"],
+    .editor-controls input[type="number"] {
+        padding: 5px 10px;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+        margin: 0 5px;
+    }
+
+    .editor-controls button {
+        padding: 10px 15px;
+        background: #667eea;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+
+    .editor-controls button:hover {
+        background: #5568d3;
+    }
+
+    .tile-selector {
+        margin-top: 15px;
+    }
+
+    .tile-selector button {
+        margin: 5px;
+        padding: 10px 15px;
+        font-size: 16px;
+        border: 2px solid #667eea;
+        background: white;
+        cursor: pointer;
+        border-radius: 5px;
+    }
+
+    .tile-selector button:hover {
+        background: #667eea;
+        color: white;
+    }
+
+    .editor-grid {
+        background: white;
+        padding: 20px;
+        border-radius: 10px;
+        display: inline-block;
+        margin-bottom: 20px;
+    }
+
+    .editor-row {
+        display: flex;
+    }
+
+    .editor-tile {
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid #ddd;
+        cursor: pointer;
+        font-size: 24px;
+    }
+
+    .editor-tile:hover {
+        background: rgba(102, 126, 234, 0.2);
+    }
+
+    .export-section {
+        background: white;
+        padding: 20px;
+        border-radius: 10px;
+    }
+
+    .export-section button {
+        margin-right: 10px;
+        padding: 10px 20px;
+        background: #4CAF50;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-weight: bold;
+    }
+
+    .export-section button:hover {
+        background: #45a049;
+    }
+
+    .export-section textarea {
+        width: 100%;
+        font-family: monospace;
+        padding: 10px;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+        margin-top: 10px;
+        font-size: 12px;
+    }
+
+    .instruction {
+        margin-top: 10px;
+        color: #666;
+        font-style: italic;
+    }
+
+    .instruction code {
+        background: #f0f0f0;
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-family: monospace;
+    }
+</style>

@@ -13,20 +13,40 @@ public class World
     public int Height { get; private set; }
     public List<Entity> Entities { get; private set; }
 
-    public World(int width, int height)
+    public World(int width, int height, bool useProceduralGeneration = true)
     {
         Width = width;
         Height = height;
         map = new Tile[width, height];
         Entities = new List<Entity>();
         
-        // ✅ Initialiser les layers
         TerrainLayer = new MapLayer(width, height, LayerType.Terrain);
         StructureLayer = new MapLayer(width, height, LayerType.Structures);
         ObjectLayer = new MapLayer(width, height, LayerType.Objects);
         
-        LoadMap();
+        if (useProceduralGeneration)
+        {
+            LoadMap(); // Génération procédurale
+        }
+        else
+        {
+            // Initialiser avec de l'herbe par défaut
+            InitializeEmptyMap();
+        }
     }
+    private void InitializeEmptyMap()
+    {
+        for (int x = 0; x < Width; x++)
+        {
+            for (int y = 0; y < Height; y++)
+            {
+                var grassTile = new Tile(x, y, TileType.Grass);
+                TerrainLayer.SetTile(x, y, grassTile);
+                map[x, y] = grassTile;
+            }
+        }
+    }
+
 
     public void LoadMap()
     {

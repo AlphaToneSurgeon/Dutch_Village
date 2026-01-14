@@ -35,7 +35,7 @@
     private CollisionSystem collisionSystem;
     private CameraController camera;
 
-    public GameEngine(int worldWidth, int worldHeight)
+    public GameEngine(int worldWidth, int worldHeight)  // ✅ version procedurale 
     {
         CurrentWorld = new World(worldWidth, worldHeight);
         Player = new Player(worldWidth / 2, worldHeight / 2);
@@ -44,6 +44,16 @@
         collisionSystem = new CollisionSystem();
         camera = new CameraController(20, 15, Player);
     }
+    public GameEngine(World customWorld, int playerX, int playerY) // ✅ version map customable
+    {
+        CurrentWorld = customWorld;
+        Player = new Player(playerX, playerY);
+        CurrentWorld.AddEntity(Player);
+        State = new GameState();
+        collisionSystem = new CollisionSystem();
+        camera = new CameraController(20, 15, Player);
+    }
+
 
     public void Initialize()
     {
