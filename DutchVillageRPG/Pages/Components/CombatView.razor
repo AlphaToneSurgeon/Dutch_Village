@@ -1,0 +1,359 @@
+@using DutchVillageRPG.Engine
+
+<div class="combat-overlay" @onclick:stopPropagation="true">
+    <div class="combat-container">
+        <!-- Zone supérieure : Ennemi -->
+        <div class="combatant enemy-zone">
+            <div class="combatant-info">
+                <h3>@Combat.Enemy.Type</h3>
+                <div class="health-bar-container">
+                    <div class="health-bar" style="width: @Combat.GetEnemyHealthPercentage()%"></div>
+                </div>
+                <p class="health-text">@Combat.Enemy.Health / @Combat.Enemy.MaxHealth HP</p>
+            </div>
+            <div class="combatant-sprite enemy-sprite">
+                <span>@Combat.Enemy.Sprite</span>
+            </div>
+        </div>
+
+        <!-- Zone centrale : Log de combat et actions -->
+        <div class="combat-center">
+            <div class="battle-log">
+                <p>@((MarkupString)Combat.BattleLog.Replace("\n", "<br/>"))</p>
+            </div>
+
+            @if (Combat.State == CombatState.PlayerTurn)
+            {
+                <div class="actions-grid">
+                    @foreach (var attack in Combat.PlayerAttacks)
+                    {
+                        <button class="attack-button" @onclick="() => OnAttackSelected.InvokeAsync(attack)">
+                            <span class="attack-emoji">@attack.Emoji</span>
+                            <span class="attack-name">@attack.Name</span>
+                            <span class="attack-desc">@attack.Description</span>
+                        </button>
+                    }
+                </div>
+                <button class="flee-button" @onclick="OnFlee">🏃 Fuir</button>
+            }
+            else if (Combat.State == CombatState.EnemyTurn || Combat.State == CombatState.EnemyAttacking)
+            {
+                <div class="waiting-message">
+                    <p>Le @Combat.Enemy.Type attaque...</p>
+                    <div class="loading-dots">
+                        <span>.</span><span>.</span><span>.</span>
+                    </div>
+                </div>
+            }
+            else if (Combat.State == CombatState.Victory)
+            {
+                <div class="combat-result victory">
+                    <h2>🎉 Victoire !</h2>
+                    <button class="result-button" @onclick="OnCombatEnd">Continuer</button>
+                </div>
+            }
+            else if (Combat.State == CombatState.Defeat)
+            {
+                <div class="combat-result defeat">
+                    <h2>💀 Défaite...</h2>
+                    <button class="result-button" @onclick="OnCombatEnd">Game Over</button>
+                </div>
+            }
+            else if (Combat.State == CombatState.Fled)
+            {
+                <div class="combat-result fled">
+                    <h2>🏃 Fuite réussie !</h2>
+                    <button class="result-button" @onclick="OnCombatEnd">Continuer</button>
+                </div>
+            }
+        </div>
+
+        <!-- Zone inférieure : Joueur -->
+        <div class="combatant player-zone">
+            <div class="combatant-sprite player-sprite">
+                <span>@Combat.Player.Sprite</span>
+            </div>
+            <div class="combatant-info">
+                <h3>Héroïne</h3>
+                <div class="health-bar-container">
+                    <div class="health-bar player-health" style="width: @Combat.GetPlayerHealthPercentage()%"></div>
+                </div>
+                <p class="health-text">@Combat.Player.Health / @Combat.Player.MaxHealth HP</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public CombatSystem Combat { get; set; } = null!;
+    [Parameter] public EventCallback OnCombatEnd { get; set; }
+    [Parameter] public EventCallback<Attack> OnAttackSelected { get; set; }
+    [Parameter] public EventCallback OnFlee { get; set; }
+}
+
+<style>
+    .combat-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.85);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 2000;
+        animation: fadeIn 0.3s;
+    }
+
+    @@keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    .combat-container {
+        width: 90%;
+        max-width: 800px;
+        height: 90vh;
+        max-height: 600px;
+        background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        border-radius: 20px;
+        border: 5px solid #FFD700;
+        display: flex;
+        flex-direction: column;
+        padding: 20px;
+        box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        animation: slideIn 0.4s;
+    }
+
+    @@keyframes slideIn {
+        from { transform: scale(0.8); opacity: 0; }
+        to { transform: scale(1); opacity: 1; }
+    }
+
+    /* Zones des combattants */
+    .combatant {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+    }
+
+    .enemy-zone {
+        justify-content: flex-end;
+        padding: 20px;
+    }
+
+    .player-zone {
+        justify-content: flex-start;
+        padding: 20px;
+    }
+
+    .combatant-sprite {
+        font-size: 100px;
+        animation: float 2s ease-in-out infinite;
+    }
+
+    .enemy-sprite {
+        animation: float 2s ease-in-out infinite, shake 0.5s;
+    }
+
+    .player-sprite {
+        animation: float 2s ease-in-out infinite 1s;
+    }
+
+    @@keyframes float {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-10px); }
+    }
+
+    @@keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-5px); }
+        75% { transform: translateX(5px); }
+    }
+
+    .combatant-info {
+        flex: 1;
+        max-width: 300px;
+    }
+
+    .combatant-info h3 {
+        color: white;
+        font-size: 24px;
+        margin: 0 0 10px 0;
+        text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+    }
+
+    /* Barres de vie */
+    .health-bar-container {
+        width: 100%;
+        height: 30px;
+        background: rgba(0,0,0,0.3);
+        border-radius: 15px;
+        overflow: hidden;
+        border: 2px solid white;
+        box-shadow: inset 0 2px 5px rgba(0,0,0,0.3);
+    }
+
+    .health-bar {
+        height: 100%;
+        background: linear-gradient(90deg, #ff4444 0%, #ffaa00 50%, #44ff44 100%);
+        transition: width 0.5s ease;
+        box-shadow: 0 0 10px rgba(255,255,255,0.5);
+    }
+
+    .player-health {
+        background: linear-gradient(90deg, #44ff44 0%, #ffaa00 50%, #ff4444 100%);
+    }
+
+    .health-text {
+        color: white;
+        font-weight: bold;
+        margin: 5px 0 0 0;
+        text-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+    }
+
+    /* Zone centrale */
+    .combat-center {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 20px;
+        padding: 20px;
+    }
+
+    .battle-log {
+        background: rgba(255,255,255,0.9);
+        padding: 20px;
+        border-radius: 10px;
+        min-height: 80px;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    }
+
+    .battle-log p {
+        margin: 0;
+        font-size: 18px;
+        font-weight: bold;
+        color: #333;
+        text-align: center;
+    }
+
+    /* Actions */
+    .actions-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 15px;
+    }
+
+    .attack-button {
+        background: white;
+        border: 3px solid #667eea;
+        border-radius: 10px;
+        padding: 15px;
+        cursor: pointer;
+        transition: all 0.3s;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+    }
+
+    .attack-button:hover {
+        transform: scale(1.05);
+        background: #667eea;
+        color: white;
+        box-shadow: 0 5px 15px rgba(102, 126, 234, 0.5);
+    }
+
+    .attack-emoji {
+        font-size: 36px;
+    }
+
+    .attack-name {
+        font-weight: bold;
+        font-size: 16px;
+    }
+
+    .attack-desc {
+        font-size: 12px;
+        opacity: 0.8;
+    }
+
+    .flee-button {
+        background: #ff6b6b;
+        color: white;
+        border: none;
+        border-radius: 10px;
+        padding: 15px;
+        font-size: 18px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: all 0.3s;
+        margin-top: 10px;
+    }
+
+    .flee-button:hover {
+        background: #ff5252;
+        transform: scale(1.05);
+    }
+
+    .waiting-message {
+        text-align: center;
+        color: white;
+        font-size: 24px;
+        font-weight: bold;
+    }
+
+    .loading-dots span {
+        animation: blink 1.4s infinite;
+        font-size: 40px;
+    }
+
+    .loading-dots span:nth-child(2) {
+        animation-delay: 0.2s;
+    }
+
+    .loading-dots span:nth-child(3) {
+        animation-delay: 0.4s;
+    }
+
+    @@keyframes blink {
+        0%, 100% { opacity: 0.2; }
+        50% { opacity: 1; }
+    }
+
+    /* Résultats */
+    .combat-result {
+        text-align: center;
+        padding: 30px;
+        background: rgba(255,255,255,0.9);
+        border-radius: 15px;
+    }
+
+    .combat-result h2 {
+        font-size: 36px;
+        margin: 0 0 20px 0;
+    }
+
+    .victory h2 { color: #4CAF50; }
+    .defeat h2 { color: #f44336; }
+    .fled h2 { color: #ff9800; }
+
+    .result-button {
+        padding: 15px 40px;
+        font-size: 20px;
+        font-weight: bold;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 25px;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .result-button:hover {
+        transform: scale(1.1);
+        box-shadow: 0 5px 15px rgba(102, 126, 234, 0.5);
+    }
+</style>

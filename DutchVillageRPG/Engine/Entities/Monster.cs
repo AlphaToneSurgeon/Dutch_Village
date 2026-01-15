@@ -3,6 +3,7 @@
     {
         public int Damage { get; private set; }
         public MonsterType Type { get; private set; }
+         public MonsterStats Stats { get; private set; }
         private Random random = new();
         private float moveTimer;
 
@@ -17,6 +18,16 @@
                 MonsterType.Ghost => 25,
                 _ => 10
             };
+            Stats = new MonsterStats
+        {
+            Defense = type switch
+            {
+                MonsterType.Wolf => 3,
+                MonsterType.Bandit => 5,
+                MonsterType.Ghost => 2,
+                _ => 2
+            }
+        };
         }
 
         private static string GetSpriteForType(MonsterType type)
@@ -34,7 +45,10 @@
         {
             target.TakeDamage(Damage);
         }
-
+        public class MonsterStats
+        {
+            public int Defense { get; set; }
+        }
         public override void Update(float deltaTime)
         {
             moveTimer += deltaTime;
